@@ -1,52 +1,106 @@
 use iced::Alignment;
+use iced::Element;
 use iced::Length::Fill;
-use iced::widget::{Column, button, column, row, text};
+use iced::widget::{Column, Grid, button, checkbox, column, row, scrollable, text};
+use std::fs;
+use std::path::PathBuf;
 
 pub fn main() -> iced::Result {
     iced::run(App::update, App::view)
 }
 
-#[derive(Default)]
 struct App {
-    curr_dir: String,
+    curr_dir: PathBuf,
+    show_hidden: bool,
 }
 
-#[derive(Debug, Clone, Copy)]
+impl Default for App {
+    fn default() -> Self {
+        Self {
+            curr_dir: std::env::home_dir().unwrap_or_else(|| PathBuf::from(".")),
+            show_hidden: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
 enum Message {
-    Open(&'static str),
+    Open(PathBuf),
     GoHome,
     GoBack,
+    ToggleHidden(bool),
 }
 
 impl App {
     fn update(&mut self, message: Message) {
         match message {
             Message::GoBack => {
-                self.curr_dir = self
-                    .curr_dir
-                    .rsplit_once('/')
-                    .map_or(self.curr_dir.clone(), |(before, _)| before.to_string());
+                if let Some(parent) = self.curr_dir.parent() {
+                    self.curr_dir = parent.to_path_buf();
+                }
             }
-            Message::GoHome => self.curr_dir = String::from("~"),
+            Message::GoHome => {
+                self.curr_dir = std::env::home_dir().unwrap_or_else(|| PathBuf::from("."));
+            }
             Message::Open(path) => {
-                self.curr_dir = String::from(path);
+                if path.is_dir() {
+                    self.curr_dir = path;
+                }
+            }
+            Message::ToggleHidden(show) => {
+                self.show_hidden = show;
             }
         }
     }
 
     fn view(&self) -> Column<'_, Message> {
+        let mut objects: Vec<Element<'_, Message>> = vec![];
+
+        if let Ok(entries) = fs::read_dir(&self.curr_dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                let filename = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("Unknown")
+                    .to_string();
+
+                // 4. Skip dotfiles unless show_hidden is true
+                if !self.show_hidden && filename.starts_with('.') {
+                    continue;
+                }
+
+                objects.push(
+                    button(text(filename).width(Fill).center())
+                        .width(100)
+                        .height(100)
+                        .on_press(Message::Open(path))
+                        .into(),
+                );
+            }
+        }
+
+        let grid = Grid::from_vec(objects).columns(4).spacing(10);
+
         column![
             text("Finer"),
-            text(&self.curr_dir),
-            button(text("Home").width(Fill).center())
-                .width(100)
-                .on_press(Message::GoHome),
-            button(text("<-").width(Fill).center())
-                .width(100)
-                .on_press(Message::GoBack),
-            button(text("Projects").width(Fill).center())
-                .width(100)
-                .on_press(Message::Open("~/Projects"))
+            text(self.curr_dir.to_string_lossy()),
+            row![
+                button(text("Home").width(Fill).center())
+                    .width(100)
+                    .on_press(Message::GoHome),
+                button(text("<-").width(Fill).center())
+                    .width(100)
+                    .on_press(Message::GoBack),
+                // 5. Add the checkbox widget
+                checkbox(self.show_hidden)
+                    .label("Show hidden")
+                    .on_toggle(Message::ToggleHidden),
+            ]
+            .padding(20)
+            .spacing(10)
+            .align_y(Alignment::Center),
+            scrollable(grid).width(Fill).height(Fill)
         ]
         .padding(20)
         .spacing(10)
