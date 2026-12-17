@@ -45,6 +45,8 @@ impl App {
             Message::Open(path) => {
                 if path.is_dir() {
                     self.curr_dir = path;
+                } else {
+                    let _ = open::that(path);
                 }
             }
             Message::ToggleHidden(show) => {
@@ -65,22 +67,26 @@ impl App {
                     .unwrap_or("Unknown")
                     .to_string();
 
-                // 4. Skip dotfiles unless show_hidden is true
                 if !self.show_hidden && filename.starts_with('.') {
                     continue;
                 }
 
                 objects.push(
                     button(text(filename).width(Fill).center())
-                        .width(100)
-                        .height(100)
+                        .width(50)
+                        .height(50)
                         .on_press(Message::Open(path))
+                        .style(|theme, status| {
+                            let mut style = button::primary(theme, status);
+                            style.border.radius = 10.0.into();
+                            style
+                        })
                         .into(),
                 );
             }
         }
 
-        let grid = Grid::from_vec(objects).columns(4).spacing(10);
+        let grid = Grid::from_vec(objects).columns(6).spacing(10);
 
         column![
             text("Finer"),
@@ -88,11 +94,20 @@ impl App {
             row![
                 button(text("Home").width(Fill).center())
                     .width(100)
+                    .style(|theme, status| {
+                        let mut style = button::primary(theme, status);
+                        style.border.radius = 10.0.into();
+                        style
+                    })
                     .on_press(Message::GoHome),
                 button(text("<-").width(Fill).center())
                     .width(100)
+                    .style(|theme, status| {
+                        let mut style = button::primary(theme, status);
+                        style.border.radius = 10.0.into();
+                        style
+                    })
                     .on_press(Message::GoBack),
-                // 5. Add the checkbox widget
                 checkbox(self.show_hidden)
                     .label("Show hidden")
                     .on_toggle(Message::ToggleHidden),
